@@ -2316,6 +2316,8 @@ function quizSetup(vid) {
     <div class="stages">${Object.entries(QUIZ_LEVEL_NAMES).map(([k, n]) => `<label class="cprow"><input type="radio" name="ql" value="${k}" ${k === (S.settings.quizLevel || 'key') ? 'checked' : ''}><span class="grow"><b>${n}</b><br><small class="muted">${{ key: 'Section starts and chords you can\'t guess from the previous one', std: 'Also where dominants resolve to', all: 'Every chord change, including ii–Vs and repeated sections' }[k]}</small></span></label>`).join('')}</div>
     ${mode === 'free' ? `<label class="f">Bars to play when you tap one</label><div class="chips">${[2, 4, 8].map(n => `<button class="chip ${len === n ? 'on' : ''}" data-act="quizLen" data-n="${n}">${n} bars</button>`).join('')}</div>` : ''}
     <div class="stages" style="margin-top:10px"><label class="cprow"><input type="checkbox" id="qHear" ${S.settings.quizHear !== false ? 'checked' : ''}><span class="grow"><b>Hear the chords as you go</b><br><small class="muted">${mode === 'free' ? 'Plays the bars when you tap one, and each chord after you answer it' : 'After each answer, plays it and the bars leading to the next question'} (concert pitch)</small></span></label></div>
+    <label class="f">Chord sounds</label><div class="chips">${[['auto', 'Auto (now ' + QV_NAMES.slice(0, qvState().lvl + 1).join(' + ') + ')'], ...QV_NAMES.map((n, i) => [String(i), n])].map(([v, n]) => `<button class="chip ${String(S.settings.quizVoicing ?? 'auto') === v ? 'on' : ''}" data-act="quizVoic" data-v="${v}">${n}</button>`).join('')}</div>
+    <small class="muted">Auto starts with the easiest and mixes in harder voicings as you get them right.</small>
     <div class="row wrap" style="margin-top:10px;gap:12px"><div class="grow"><label class="f" style="margin-top:0">Key</label>
       <select id="qKey"><option value="orig">Original (${esc(ch0.key)})</option><option value="random" ${S.settings.quizKey === 'random' ? 'selected' : ''}>Random key</option>${(isMinorKey(ch0.key) ? MINOR_KEYS : MAJOR_KEYS).filter(k => k !== ch0.key).map(k => `<option>${k}</option>`).join('')}</select></div>
       <div class="grow"><label class="f" style="margin-top:0">Answer with</label><div class="chips" style="margin:0">${[['names', 'Chord names'], ['roman', 'Roman numerals']].map(([v, n]) => `<button class="chip ${(S.settings.quizAns || 'names') === v ? 'on' : ''}" data-act="quizAns" data-v="${v}">${n}</button>`).join('')}</div></div></div>
@@ -2344,7 +2346,7 @@ function quizRenderFree() {
 function quizAnswerFree(pc, fam) {
   const si = Q.target; if (si == null || Q.res[si] != null) { toast('Tap a ? to choose a chord'); return; }
   const s = Q.slots[si], sharp = sharpKey(Q.ch.key), ok = pc === s.root && fam === s.fam;
-  Q.res[si] = ok; Q.pick = null;
+  Q.res[si] = ok; Q.pick = null; if (Q.hear) qvRecord(ok);
   const D = esc(quizDisp(s.x)), mine = Q.roman ? quizAnsLabel(pc, fam) : (pc === s.root ? s.x.match(/^[A-G][#b]?/)[0] : pcName(pc, sharp)) + famSym(fam);
   Q.fb = ok ? `<span class="qok">✓ ${D}</span> <small class="muted">bar ${Q.ch.bars[s.bi].n}</small>` : (pc == null ? `Bar ${Q.ch.bars[s.bi].n}: <b>${D}</b>` : `<span class="qno">✗ ${esc(mine)}</span> – bar ${Q.ch.bars[s.bi].n} is <b>${D}</b>`);
   if (Q.hear) playChords([{ sym: transposeSym(s.x, Q.ch.toConcert, false), beats: 2 }], 120, { clear: true });
@@ -2388,7 +2390,7 @@ function quizRender() {
 function quizAnswer(pc, fam) {
   const s = Q.slots[Q.ask[Q.pos]], sharp = sharpKey(Q.ch.key);
   const ok = pc === s.root && fam === s.fam;
-  Q.res[Q.ask[Q.pos]] = ok;
+  Q.res[Q.ask[Q.pos]] = ok; if (Q.hear) qvRecord(ok);
   const D = esc(quizDisp(s.x)), mine = Q.roman ? quizAnsLabel(pc, fam) : (pc === s.root ? s.x.match(/^[A-G][#b]?/)[0] : pcName(pc, sharp)) + famSym(fam);
   Q.fb = ok ? `<span class="qok">✓ ${D}</span>` : (pc == null ? `It's <b>${D}</b>` : `<span class="qno">✗ ${esc(mine)}</span> – it's <b>${D}</b>`);
   const from = Q.ask[Q.pos]; Q.pick = null; Q.pos++;
@@ -2713,6 +2715,29 @@ function clearVoicing(q) {
   if (f === '7') return [0, 4, /\+|#5|alt|b13/.test(q) ? 8 : /b5/.test(q) ? 6 : 7, 10];
   return { maj: /^6|69/.test(q) ? [0, 4, 7, 9] : [0, 4, 7, 11], m: [0, 3, 7, 10], m6: [0, 3, 7, 9], 'mΔ': [0, 3, 7, 11], 'ø': [0, 3, 6, 10], '°': [0, 3, 6, 9], sus: [0, 5, 7, 10], '+': [0, 4, 8, 12] }[f];
 }
+// Quiz voicing levels, easiest first. Auto (S.settings.quizVoicing unset/'auto') starts at Shell and adds the next
+// level when the last QV_WIN answers heard in quizzes are >= 85% right (drops back one below 50%); EARS().qv = {lvl, win}.
+const QV_NAMES = ['Shell', 'Basic', 'Drop 2', 'Jazz'], QV_INFO = ['root, 3rd and 7th', 'root-position 1-3-5-7', 'open 1-3-5-7, piano/guitar style', 'rootless, as on a gig'], QV_WIN = 20;
+const qvState = () => { const E = EARS(); return E.qv = E.qv || { lvl: 0, win: [] }; };
+function qvPick() {   // the level to voice one chord at: the newest level most often, the easier ones mixed in
+  const set = S.settings.quizVoicing; if (set != null && set !== 'auto') return +set;
+  const L = qvState().lvl; return !L || Math.random() < 0.6 ? L : Math.floor(Math.random() * L);
+}
+function qvRecord(ok) {
+  if (S.settings.quizVoicing != null && S.settings.quizVoicing !== 'auto') return;
+  const q = qvState(); q.win = [...q.win, ok ? 1 : 0].slice(-QV_WIN); if (q.win.length < QV_WIN) return;
+  const pct = q.win.reduce((a, b) => a + b, 0) / QV_WIN;
+  if (pct >= 0.85 && q.lvl < 3) { q.lvl++; q.win = []; toast('Quiz chords: now adding ' + QV_NAMES[q.lvl] + ' voicings (' + QV_INFO[q.lvl] + ')'); }
+  else if (pct < 0.5 && q.lvl > 0) { q.lvl--; q.win = []; toast('Quiz chords: back to ' + QV_NAMES[q.lvl] + ' voicings for a while'); }
+}
+function quizVoicing(c, lvl, center) {
+  const cv = clearVoicing(c.q);
+  if (lvl === 0) return placeVoicing(c.root, cv[2] === 7 ? [0, cv[1], cv[3]] : cv, center, 55, 79, true);   // shell; keep an altered 5th (ø, °, +)
+  if (lvl === 2) { const v = placeVoicing(c.root, cv, center + 6, 60, 81).v.slice().sort((a, b) => a - b);  // drop 2: close voicing, 2nd from top down an octave
+    v[v.length - 2] -= 12; v.sort((a, b) => a - b); return { v, c: v.reduce((a, b) => a + b, 0) / v.length }; }
+  if (lvl === 3) return placeVoicing(c.root, voicing(c.q), center);
+  return placeVoicing(c.root, cv, center, 55, 79, true);
+}
 // Place a voicing near the previous one (smooth voice leading), kept between E3 and E5 (lo/hi: lowest/highest MIDI note).
 function placeVoicing(root, ivs, prevCenter, lo = 51, hi = 77, rootPos = false) {
   const pcs = ivs.map(i => mod12(root + i)); let best = null;
@@ -2764,7 +2789,7 @@ function playDrums(ctx, out, t0, beats, bpm, bpb = 4) {
   });
 }
 // Play chords: list of {sym, beats}. Symbols are in concert pitch. Swung comping with a bass note under each chord.
-// opts.clear (quizzes): plain 1-3-5-7 voicings from G3 up, one held chord per symbol, root-only bass, little reverb, no drums.
+// opts.clear (quizzes): voicings by quiz level (quizVoicing), one held chord per symbol, root-only bass, little reverb, no drums.
 async function playChords(list, bpm = 132, opts = {}) {
   earStop(); const ctx = audioCtx(), clear = !!opts.clear;
   const loaded = Object.keys(PIANO.buf).length > 0;
@@ -2780,7 +2805,7 @@ async function playChords(list, bpm = 132, opts = {}) {
   else for (let i = 0; i < (opts.countIn || 0); i++) rhClick(ctx, drumOut, t0 + i * beat, i === 0);   // count-in clicks when the drums are off
   for (const { sym, beats } of list) {
     const c = parseChord(sym); if (!c) { t += beats * beat; continue; }
-    const v = clear ? placeVoicing(c.root, clearVoicing(c.q), center, 55, 79, true) : placeVoicing(c.root, voicing(c.q), center); center = v.c;
+    const v = clear ? quizVoicing(c, qvPick(), center) : placeVoicing(c.root, voicing(c.q), center); center = v.c;
     const bass = (clear ? 40 : 36) + mod12((c.bass != null ? c.bass : c.root) - (clear ? 4 : 0));   // C2..B2 (clear: E2..D#3) – audible on phone speakers
     const len = beats * beat, hum = () => (Math.random() - 0.5) * 0.012;
     // bass: half notes (or one note for short chords)
@@ -3732,6 +3757,7 @@ const A = {
     if (S.settings.quizMode === 'free') { Q.mode = 'free'; Q.askSet = new Set(Q.ask); Q.len = S.settings.quizLen || 4; Q.target = Q.ask[0]; Q.win = Q.slots[Q.ask[0]]?.bi || 0; }
     startTrain('quiz'); if (!Q.ask.length) { toast('Nothing to ask at this level'); return; } quizRender();
     if (Q.mode === 'free') { if (Q.hear) quizPlayBars(Q.win, Q.win + Q.len); } else quizPlay(0, Q.ask[0]); },
+  quizVoic: el => { S.settings.quizVoicing = el.dataset.v; save(true); quizSetup(QS.vid); },
   quizAns: el => { S.settings.quizAns = el.dataset.v; save(true); quizSetup(QS.vid); },
   quizMode: el => { S.settings.quizMode = el.dataset.m; save(true); quizSetup(QS.vid); },
   quizLen: el => { S.settings.quizLen = +el.dataset.n; save(true); quizSetup(QS.vid); },
