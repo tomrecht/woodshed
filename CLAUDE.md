@@ -38,11 +38,11 @@ The owner plays alto sax and often asks for changes from their phone. Keep repli
   Battery (2026-11-08): `audioIdleSleep` suspends `M.ctx` after 60 s with nothing playing (`audioBusy`; `M.last` = last
   `audioCtx()`/metronome use) or at once when the app is hidden and idle. New playback must start via `audioCtx()` (it resumes)
   and, if it runs longer than a minute, be covered by `audioBusy()`.
-  The Chord qualities ear quiz and the changes quiz play with `playChords(..., {clear: true})` (2026-11-29, owner: qualities quiz chords were muddy): one held chord each, root-only bass
+  The Chord qualities ear quiz plays with `playChords(..., {clear: true})` (2026-11-29, owner: chords were muddy): one held chord each, root-only bass
   E2–D♯3, little reverb, no drums; voiced by `quizVoicing` at a level `QV_NAMES` Shell / Basic (root-position 1-3-5-7, `clearVoicing`) /
-  Drop 2 / Spread (bass root, 7th | 3-5-9 above) / Jazz (rootless `voicing`). Setup "Chord sounds": Auto (default) or a fixed level (`S.settings.quizVoicing`). Same setting on the Train tab's
-  Chord qualities card. Auto (`EARS().qv` = {lvl, win}, shared across instruments): each Chord qualities answer goes into the last 20 (`qvRecord`); >= 85% adds the next level,
-  < 50% drops one; `qvPick` plays the newest level 60% of the time, an easier one otherwise. Chart playback keeps the rootless jazz comping.
+  Drop 2 / Spread (bass root, 7th | 3-5-9 above) / Jazz (rootless `voicing`). Train tab's Chord qualities card: Auto (default) or a fixed level
+  (`S.settings.quizVoicing`). Auto (`EARS().qv` = {lvl, win}, shared across instruments): each Chord qualities answer goes into the last 20 (`qvRecord`); >= 85% adds the next level,
+  < 50% drops one; `qvPick` plays the newest level 60% of the time, an easier one otherwise. The changes quiz and chart playback use the realistic comping (owner).
 - `fingerings.json` – fingering reference (Train tab → 📖 Fingering chart, view `vFing`, `tab = 'fing'`): `{sets: [{id, name, src, items: [{n: written note, f: [{k: keys, d?, for?}]}]}]}`.
   Keys are space-separated ids (`8va Fx Pd Pe Pf L1 bis L2 L3 G# C# B Bb | Se Sc Sb F# R1 R2 Fk R3 Eb C`), drawn by `fingSvg`. Altissimo from the
   Woodwind Fingering Guide (`sax_alt_4`/`_5`/`_6`, F♯6–D8) plus Kevin Danenberg's tenor chart (fingerings are written pitch, so they're shown on alto
