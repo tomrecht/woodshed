@@ -2347,7 +2347,7 @@ function quizAnswerFree(pc, fam) {
   Q.res[si] = ok; Q.pick = null;
   const D = esc(quizDisp(s.x)), mine = Q.roman ? quizAnsLabel(pc, fam) : (pc === s.root ? s.x.match(/^[A-G][#b]?/)[0] : pcName(pc, sharp)) + famSym(fam);
   Q.fb = ok ? `<span class="qok">✓ ${D}</span> <small class="muted">bar ${Q.ch.bars[s.bi].n}</small>` : (pc == null ? `Bar ${Q.ch.bars[s.bi].n}: <b>${D}</b>` : `<span class="qno">✗ ${esc(mine)}</span> – bar ${Q.ch.bars[s.bi].n} is <b>${D}</b>`);
-  if (Q.hear) playChords([{ sym: transposeSym(s.x, Q.ch.toConcert, false), beats: 2 }], 120, { drums: false });
+  if (Q.hear) playChords([{ sym: transposeSym(s.x, Q.ch.toConcert, false), beats: 2 }], 120, { clear: true });
   // next gap: later in the chart first, then from the top
   const open = Q.ask.filter(i => Q.res[i] == null);
   Q.target = open.find(i => i > si) ?? open[0] ?? null;
@@ -2358,13 +2358,13 @@ function quizAnswerFree(pc, fam) {
 function quizPlayBars(from, to) {
   const t = tuneOf(Q.vid), e = t && libEntry(t), bpb = beatsPerBar(Q.ch);
   Q.lastPlay = barsToChords(Q.ch.bars.slice(Math.max(0, from), to), Q.ch.toConcert, bpb);
-  Q.lastBpm = Math.min(160, styleTempo(e?.s)); playChords(Q.lastPlay, Q.lastBpm, { bpb });
+  Q.lastBpm = Math.min(160, styleTempo(e?.s)); playChords(Q.lastPlay, Q.lastBpm, { bpb, clear: true });
 }
 // Play quiz slots [from, to) in concert pitch – at most the last 8 chords.
 function quizPlay(from, to) {
   const list = [];
   for (let i = Math.max(0, from); i < to; i++) { const sl = Q.slots[i], b = Q.ch.bars[sl.bi]; list.push({ sym: transposeSym(sl.x, Q.ch.toConcert, false), beats: 4 / b.c.length }); }
-  Q.lastPlay = list.slice(-8); if (Q.hear && Q.lastPlay.length) playChords(Q.lastPlay, 120);
+  Q.lastPlay = list.slice(-8); if (Q.hear && Q.lastPlay.length) playChords(Q.lastPlay, 120, { clear: true });
 }
 function quizRender() {
   if (Q.mode === 'free') return quizRenderFree();
@@ -2707,13 +2707,19 @@ function voicing(q) {
   }
   return { maj: /^6|69/.test(q) ? [4, 7, 9, 14] : [4, 7, 11, 14], m: [3, 7, 10, 14], m6: [3, 7, 9, 14], 'mΔ': [3, 7, 11, 14], 'ø': [3, 6, 10, 12], '°': [3, 6, 9, 12], sus: [5, 10, 14, 19], '+': [4, 8, 12, 16] }[f];
 }
-// Place a voicing near the previous one (smooth voice leading), kept between E3 and E5.
-function placeVoicing(root, ivs, prevCenter) {
+// Quizzes: plain 1-3-5-7 voicings in root position, so the quality is easy to hear.
+function clearVoicing(q) {
+  const f = family(q);
+  if (f === '7') return [0, 4, /\+|#5|alt|b13/.test(q) ? 8 : /b5/.test(q) ? 6 : 7, 10];
+  return { maj: /^6|69/.test(q) ? [0, 4, 7, 9] : [0, 4, 7, 11], m: [0, 3, 7, 10], m6: [0, 3, 7, 9], 'mΔ': [0, 3, 7, 11], 'ø': [0, 3, 6, 10], '°': [0, 3, 6, 9], sus: [0, 5, 7, 10], '+': [0, 4, 8, 12] }[f];
+}
+// Place a voicing near the previous one (smooth voice leading), kept between E3 and E5 (lo/hi: lowest/highest MIDI note).
+function placeVoicing(root, ivs, prevCenter, lo = 51, hi = 77, rootPos = false) {
   const pcs = ivs.map(i => mod12(root + i)); let best = null;
-  for (let r = 0; r < pcs.length; r++) {
-    const order = pcs.slice(r).concat(pcs.slice(0, r)); let notes = [], n = 50;
+  for (let r = 0; r < (rootPos ? 1 : pcs.length); r++) {
+    const order = pcs.slice(r).concat(pcs.slice(0, r)); let notes = [], n = lo - 1;
     for (const pc of order) { n = n + mod12(pc - n); if (notes.length && n <= notes[notes.length - 1]) n += 12; notes.push(n); }
-    for (const shift of [-12, 0, 12]) { const v = notes.map(x => x + shift); if (v[0] < 51 || v[v.length - 1] > 77) continue;
+    for (const shift of [-12, 0, 12]) { const v = notes.map(x => x + shift); if (v[0] < lo || v[v.length - 1] > hi) continue;
       const c = v.reduce((a, b) => a + b, 0) / v.length, d = Math.abs(c - prevCenter) + (v[v.length - 1] - v[0]) * 0.15; if (!best || d < best.d) best = { v, c, d }; }
   }
   return best || { v: pcs.map(pc => 60 + pc), c: 66 };
@@ -2758,27 +2764,29 @@ function playDrums(ctx, out, t0, beats, bpm, bpb = 4) {
   });
 }
 // Play chords: list of {sym, beats}. Symbols are in concert pitch. Swung comping with a bass note under each chord.
+// opts.clear (quizzes): plain 1-3-5-7 voicings from G3 up, one held chord per symbol, root-only bass, little reverb, no drums.
 async function playChords(list, bpm = 132, opts = {}) {
-  earStop(); const ctx = audioCtx();
+  earStop(); const ctx = audioCtx(), clear = !!opts.clear;
   const loaded = Object.keys(PIANO.buf).length > 0;
-  const wantDrums = opts.drums !== false && S.settings.drums !== false;
+  const wantDrums = !clear && opts.drums !== false && S.settings.drums !== false;
   if (!loaded || (wantDrums && !DRUMS.buf.ride1)) { const p = Promise.all([loadPiano(), wantDrums ? loadDrums() : null]); await Promise.race([p, new Promise(r => setTimeout(r, 2500))]); }
   const out = EAR.out = ctx.createGain(); out.gain.value = 0.9;
-  const dry = ctx.createGain(), wet = ctx.createGain(); dry.gain.value = 0.85; wet.gain.value = 0.25;
+  const dry = ctx.createGain(), wet = ctx.createGain(); dry.gain.value = 0.85; wet.gain.value = clear ? 0.08 : 0.25;
   const bus = masterBus(ctx); out.connect(dry).connect(bus); out.connect(reverb(ctx)).connect(wet).connect(bus);
   const note = Object.keys(PIANO.buf).length ? playSample : playSynth;
-  const beat = 60 / bpm, swing = beat * 2 / 3; let t = ctx.currentTime + 0.12, center = 64; const t0 = t; if (opts.onStart) opts.onStart(t0);
+  const beat = 60 / bpm, swing = beat * 2 / 3; let t = ctx.currentTime + 0.12, center = clear ? 66 : 64; const t0 = t; if (opts.onStart) opts.onStart(t0);
   const drumOut = EAR.drumOut = ctx.createGain(); drumOut.connect(bus);
   if (wantDrums) playDrums(ctx, drumOut, t0, Math.round(list.reduce((a, c) => a + c.beats, 0)), bpm, opts.bpb || 4);
   else for (let i = 0; i < (opts.countIn || 0); i++) rhClick(ctx, drumOut, t0 + i * beat, i === 0);   // count-in clicks when the drums are off
   for (const { sym, beats } of list) {
     const c = parseChord(sym); if (!c) { t += beats * beat; continue; }
-    const v = placeVoicing(c.root, voicing(c.q), center); center = v.c;
-    const bass = 36 + mod12(c.bass != null ? c.bass : c.root);   // C2..B2 – audible on phone speakers
+    const v = clear ? placeVoicing(c.root, clearVoicing(c.q), center, 55, 79, true) : placeVoicing(c.root, voicing(c.q), center); center = v.c;
+    const bass = (clear ? 40 : 36) + mod12((c.bass != null ? c.bass : c.root) - (clear ? 4 : 0));   // C2..B2 (clear: E2..D#3) – audible on phone speakers
     const len = beats * beat, hum = () => (Math.random() - 0.5) * 0.012;
     // bass: half notes (or one note for short chords)
     const tc = t;
     soon(ctx, tc, () => {
+      if (clear) { note(ctx, out, bass, tc, len * 0.95, 0.6); v.v.forEach((m, i) => note(ctx, out, m, tc + i * 0.006, len * 0.95, 0.4)); return; }
       note(ctx, out, bass, tc, Math.min(len, 2 * beat) * 0.95, 0.75);
       if (beats >= 4) note(ctx, out, Math.random() < 0.5 ? bass : (bass + 7 > 47 ? bass - 5 : bass + 7), tc + 2 * beat, 2 * beat * 0.95, 0.6);
       // comping: Charleston (1, and-of-2) for a full bar, a single hit otherwise
@@ -3731,10 +3739,10 @@ const A = {
   quizPlayWin: () => quizPlayBars(Q.win, Q.win + Q.len),
   // Speaker button: play the chord being asked for, with the chord before it as a lead-in.
   quizReplay: () => { if (Q.mode === 'free') { quizPlayBars(Q.win, Q.win + Q.len); return; }
-    if (Q.pos >= Q.ask.length) { if (Q.lastPlay?.length) playChords(Q.lastPlay, 120); return; }
+    if (Q.pos >= Q.ask.length) { if (Q.lastPlay?.length) playChords(Q.lastPlay, 120, { clear: true }); return; }
     const cur = Q.ask[Q.pos], list = [];
     for (let i = Math.max(0, cur - 1); i <= cur; i++) { const sl = Q.slots[i], b = Q.ch.bars[sl.bi]; list.push({ sym: transposeSym(sl.x, Q.ch.toConcert, false), beats: 4 / b.c.length }); }
-    playChords(list, 120); },
+    playChords(list, 120, { clear: true }); },
   quizRoot: el => { Q.pick = +el.dataset.pc; $$('#panel .qroots button').forEach(b => b.classList.toggle('on', +b.dataset.pc === Q.pick)); },
   quizFam: el => { if (Q.pick == null) { toast('Pick the root first'); return; } Q.mode === 'free' ? quizAnswerFree(Q.pick, el.dataset.f) : quizAnswer(Q.pick, el.dataset.f); },
   quizReveal: () => Q.mode === 'free' ? quizAnswerFree(null, null) : quizAnswer(null, null),
