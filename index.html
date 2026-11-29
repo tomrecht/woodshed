@@ -2317,7 +2317,7 @@ function quizSetup(vid) {
     ${mode === 'free' ? `<label class="f">Bars to play when you tap one</label><div class="chips">${[2, 4, 8].map(n => `<button class="chip ${len === n ? 'on' : ''}" data-act="quizLen" data-n="${n}">${n} bars</button>`).join('')}</div>` : ''}
     <div class="stages" style="margin-top:10px"><label class="cprow"><input type="checkbox" id="qHear" ${S.settings.quizHear !== false ? 'checked' : ''}><span class="grow"><b>Hear the chords as you go</b><br><small class="muted">${mode === 'free' ? 'Plays the bars when you tap one, and each chord after you answer it' : 'After each answer, plays it and the bars leading to the next question'} (concert pitch)</small></span></label></div>
     <label class="f">Chord sounds</label><div class="chips">${[['auto', 'Auto (now ' + QV_NAMES.slice(0, qvState().lvl + 1).join(' + ') + ')'], ...QV_NAMES.map((n, i) => [String(i), n])].map(([v, n]) => `<button class="chip ${String(S.settings.quizVoicing ?? 'auto') === v ? 'on' : ''}" data-act="quizVoic" data-v="${v}">${n}</button>`).join('')}</div>
-    <small class="muted">Auto starts with the easiest and mixes in harder voicings as you get them right.</small>
+    <small class="muted">Auto starts with the easiest and mixes in harder voicings as your Chord qualities scores improve.</small>
     <div class="row wrap" style="margin-top:10px;gap:12px"><div class="grow"><label class="f" style="margin-top:0">Key</label>
       <select id="qKey"><option value="orig">Original (${esc(ch0.key)})</option><option value="random" ${S.settings.quizKey === 'random' ? 'selected' : ''}>Random key</option>${(isMinorKey(ch0.key) ? MINOR_KEYS : MAJOR_KEYS).filter(k => k !== ch0.key).map(k => `<option>${k}</option>`).join('')}</select></div>
       <div class="grow"><label class="f" style="margin-top:0">Answer with</label><div class="chips" style="margin:0">${[['names', 'Chord names'], ['roman', 'Roman numerals']].map(([v, n]) => `<button class="chip ${(S.settings.quizAns || 'names') === v ? 'on' : ''}" data-act="quizAns" data-v="${v}">${n}</button>`).join('')}</div></div></div>
@@ -2346,7 +2346,7 @@ function quizRenderFree() {
 function quizAnswerFree(pc, fam) {
   const si = Q.target; if (si == null || Q.res[si] != null) { toast('Tap a ? to choose a chord'); return; }
   const s = Q.slots[si], sharp = sharpKey(Q.ch.key), ok = pc === s.root && fam === s.fam;
-  Q.res[si] = ok; Q.pick = null; if (Q.hear) qvRecord(ok);
+  Q.res[si] = ok; Q.pick = null;
   const D = esc(quizDisp(s.x)), mine = Q.roman ? quizAnsLabel(pc, fam) : (pc === s.root ? s.x.match(/^[A-G][#b]?/)[0] : pcName(pc, sharp)) + famSym(fam);
   Q.fb = ok ? `<span class="qok">✓ ${D}</span> <small class="muted">bar ${Q.ch.bars[s.bi].n}</small>` : (pc == null ? `Bar ${Q.ch.bars[s.bi].n}: <b>${D}</b>` : `<span class="qno">✗ ${esc(mine)}</span> – bar ${Q.ch.bars[s.bi].n} is <b>${D}</b>`);
   if (Q.hear) playChords([{ sym: transposeSym(s.x, Q.ch.toConcert, false), beats: 2 }], 120, { clear: true });
@@ -2390,7 +2390,7 @@ function quizRender() {
 function quizAnswer(pc, fam) {
   const s = Q.slots[Q.ask[Q.pos]], sharp = sharpKey(Q.ch.key);
   const ok = pc === s.root && fam === s.fam;
-  Q.res[Q.ask[Q.pos]] = ok; if (Q.hear) qvRecord(ok);
+  Q.res[Q.ask[Q.pos]] = ok;
   const D = esc(quizDisp(s.x)), mine = Q.roman ? quizAnsLabel(pc, fam) : (pc === s.root ? s.x.match(/^[A-G][#b]?/)[0] : pcName(pc, sharp)) + famSym(fam);
   Q.fb = ok ? `<span class="qok">✓ ${D}</span>` : (pc == null ? `It's <b>${D}</b>` : `<span class="qno">✗ ${esc(mine)}</span> – it's <b>${D}</b>`);
   const from = Q.ask[Q.pos]; Q.pick = null; Q.pos++;
@@ -2716,7 +2716,7 @@ function clearVoicing(q) {
   return { maj: /^6|69/.test(q) ? [0, 4, 7, 9] : [0, 4, 7, 11], m: [0, 3, 7, 10], m6: [0, 3, 7, 9], 'mΔ': [0, 3, 7, 11], 'ø': [0, 3, 6, 10], '°': [0, 3, 6, 9], sus: [0, 5, 7, 10], '+': [0, 4, 8, 12] }[f];
 }
 // Quiz voicing levels, easiest first. Auto (S.settings.quizVoicing unset/'auto') starts at Shell and adds the next
-// level when the last QV_WIN answers heard in quizzes are >= 85% right (drops back one below 50%); EARS().qv = {lvl, win}.
+// level when the last QV_WIN Chord qualities answers are >= 85% right (drops back one below 50%); EARS().qv = {lvl, win}.
 const QV_NAMES = ['Shell', 'Basic', 'Drop 2', 'Spread', 'Jazz'], QV_INFO = ['root, 3rd and 7th', 'root-position 1-3-5-7', 'open 1-3-5-7, piano/guitar style', 'two hands: root and 7th, then 3rd, 5th and 9th', 'rootless, as on a gig'], QV_WIN = 20;
 const qvState = () => { const E = EARS(); return E.qv = E.qv || { lvl: 0, win: [] }; };
 function qvPick() {   // the level to voice one chord at: the newest level most often, the easier ones mixed in
@@ -3534,7 +3534,7 @@ function vTrain() {
   const p = P(), wk = awayMinutes(monday(Date.now()).getTime()), tot = awayMinutes(0), tr = EARS().train || {};
   const pct = k => tr[k]?.n ? Math.round(100 * tr[k].ok / tr[k].n) + '% of ' + tr[k].n : 'not tried yet';
   const vs = allVersions(), quizzes = vs.reduce((a, v) => a + (quizOf(v)?.n || 0), 0);
-  const chip = (set, k, v, n) => `<button class="chip ${(S.settings[set] ?? ({ rhLevel: 0, rhBars: 1, earPool: 'mine', earPart: 'any', rhFeel: 'straight', rhClick: 'all' })[set]) === v ? 'on' : ''}" data-act="trainSet" data-k="${set}" data-v="${v}">${n}</button>`;
+  const chip = (set, k, v, n) => `<button class="chip ${(S.settings[set] ?? ({ quizVoicing: 'auto', rhLevel: 0, rhBars: 1, earPool: 'mine', earPart: 'any', rhFeel: 'straight', rhClick: 'all' })[set]) === v ? 'on' : ''}" data-act="trainSet" data-k="${set}" data-v="${v}">${n}</button>`;
   return `<section class="card"><h3>📖 Fingering chart</h3><p class="muted" style="margin-top:0">Altissimo, quarter-tone and multiphonic fingerings with key diagrams – star the ones that work on your horn.</p>
     <button class="btn primary" style="width:100%" data-act="gotoTab" data-tab2="fing">Open</button></section>
   <section class="card"><h3>Away from the horn</h3><div class="stats3"><div><small>This week</small><strong>${fmtMin(wk)}</strong></div><div><small>Total</small><strong>${fmtMin(tot)}</strong></div><div><small>Answers right</small><strong>${tr.ok || 0}</strong></div></div>
@@ -3548,6 +3548,8 @@ function vTrain() {
   <section class="card"><h3>🎧 Progressions</h3><p class="muted" style="margin-top:0">Common jazz progressions in random keys. ${pct('prog')}.</p>
     <button class="btn primary" style="width:100%" data-act="earStart" data-k="prog">Start</button></section>
   <section class="card"><h3>🎧 Chord qualities</h3><p class="muted" style="margin-top:0">Hear a chord, name its type. ${pct('qual')}.</p>
+    <div class="chips">${chip('quizVoicing', 0, 'auto', 'Auto (now ' + QV_NAMES.slice(0, qvState().lvl + 1).join(' + ') + ')')}${QV_NAMES.map((n, i) => chip('quizVoicing', 0, i, n)).join('')}</div>
+    <small class="muted" style="display:block;margin-bottom:8px">Voicings: Auto starts with the easiest and mixes in harder ones as your score improves.</small>
     <button class="btn primary" style="width:100%" data-act="earStart" data-k="qual">Start</button></section>
   <section class="card"><h3>🥁 Rhythm reading</h3><p class="muted" style="margin-top:0">See a rhythm, tap it in time. ${tr.rhythm?.n ? tr.rhythm.ok + ' of ' + tr.rhythm.n + ' passed (90%+)' : 'Not tried yet'}.</p>
     <div class="chips">${RH_LEVELS.map((l, i) => chip('rhLevel', 0, i, l[0])).join('')}</div>
@@ -3778,11 +3780,11 @@ const A = {
   quizEnd: () => { if (Q.mode === 'free') { Q.ask = Q.ask.filter(i => Q.res[i] != null); Q.askSet = new Set(Q.ask); } else Q.ask = Q.ask.slice(0, Q.pos); quizFinish(); quizRender(); },
   earStart: el => { EG.n = 0; startTrain('ear'); const go = () => { earNew(el.dataset.k); EG.played = false; earSheet(); };
     if (el.dataset.k === 'tune') loadLibrary().then(go).catch(() => toast('Could not load charts – are you offline?')); else go(); },
-  earPlay: () => { EG.played = true; playChords(EG.chords, EG.bpm, { drums: EG.kind !== 'qual', bpb: EG.kind === 'tune' ? EG.bpb : 4 }); const b = $('#panel [data-act=earPlay]'); if (b) b.textContent = '▶ Play again'; },
+  earPlay: () => { EG.played = true; playChords(EG.chords, EG.bpm, { drums: EG.kind !== 'qual', clear: EG.kind === 'qual', bpb: EG.kind === 'tune' ? EG.bpb : 4 }); const b = $('#panel [data-act=earPlay]'); if (b) b.textContent = '▶ Play again'; },
   earPlayMine: () => { if (EG.kind === 'tune') { const t = S.lib.tunes.find(x => x.name === EG.answered), e = t && libEntry(t); if (!e) return;
       const part = earPart(e, EG.partPick); playChords(barsToChords(part.bars, t.custom ? TO_CONCERT[instTr()] : 3, beatsPerBar(e)), styleTempo(e.s), { bpb: beatsPerBar(e) }); toast('Playing ' + part.name + ' of ' + t.name); return; }
-    if (EG.kind === 'prog') playChords(progChords(EG.answered, EG.key), EG.bpm); else playChords([{ sym: pcName(EG.root, false) + EG.answered, beats: 4 }], EG.bpm, { drums: false }); },
-  earAnswer: el => { if (EG.answered != null) return; EG.answered = el.dataset.v; trainScore(EG.answered === EG.answer, EG.kind); earSheet(); },
+    if (EG.kind === 'prog') playChords(progChords(EG.answered, EG.key), EG.bpm); else playChords([{ sym: pcName(EG.root, false) + EG.answered, beats: 4 }], EG.bpm, { clear: true }); },
+  earAnswer: el => { if (EG.answered != null) return; EG.answered = el.dataset.v; trainScore(EG.answered === EG.answer, EG.kind); if (EG.kind === 'qual') qvRecord(EG.answered === EG.answer); earSheet(); },
   earNext: () => { earNew(EG.kind); EG.played = false; earSheet(); setTimeout(() => A.earPlay(), 150); },
   trainSet: el => { const v = el.dataset.v; S.settings[el.dataset.k] = /^\d+$/.test(v) ? +v : v; save(true); render(); },
   rhStart: () => { startTrain('rhythm'); rhNew(); },
