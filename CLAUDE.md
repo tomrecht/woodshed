@@ -40,7 +40,7 @@ The owner plays alto sax and often asks for changes from their phone. Keep repli
   and, if it runs longer than a minute, be covered by `audioBusy()`.
   Changes quizzes play with `playChords(..., {clear: true})` (2026-11-29, owner: chords were muddy): one held chord each, root-only bass
   E2–D♯3, little reverb, no drums; voiced by `quizVoicing` at a level `QV_NAMES` Shell / Basic (root-position 1-3-5-7, `clearVoicing`) /
-  Drop 2 / Jazz (rootless `voicing`). Setup "Chord sounds": Auto (default) or a fixed level (`S.settings.quizVoicing`). Auto (`EARS().qv`
+  Drop 2 / Spread (bass root, 7th | 3-5-9 above) / Jazz (rootless `voicing`). Setup "Chord sounds": Auto (default) or a fixed level (`S.settings.quizVoicing`). Auto (`EARS().qv`
   = {lvl, win}, shared across instruments): each answer heard in a quiz goes into the last 20 (`qvRecord`); >= 85% adds the next level,
   < 50% drops one; `qvPick` plays the newest level 60% of the time, an easier one otherwise. Chart playback keeps the rootless jazz comping.
 - `fingerings.json` – fingering reference (Train tab → 📖 Fingering chart, view `vFing`, `tab = 'fing'`): `{sets: [{id, name, src, items: [{n: written note, f: [{k: keys, d?, for?}]}]}]}`.

@@ -2717,7 +2717,7 @@ function clearVoicing(q) {
 }
 // Quiz voicing levels, easiest first. Auto (S.settings.quizVoicing unset/'auto') starts at Shell and adds the next
 // level when the last QV_WIN answers heard in quizzes are >= 85% right (drops back one below 50%); EARS().qv = {lvl, win}.
-const QV_NAMES = ['Shell', 'Basic', 'Drop 2', 'Jazz'], QV_INFO = ['root, 3rd and 7th', 'root-position 1-3-5-7', 'open 1-3-5-7, piano/guitar style', 'rootless, as on a gig'], QV_WIN = 20;
+const QV_NAMES = ['Shell', 'Basic', 'Drop 2', 'Spread', 'Jazz'], QV_INFO = ['root, 3rd and 7th', 'root-position 1-3-5-7', 'open 1-3-5-7, piano/guitar style', 'two hands: root and 7th, then 3rd, 5th and 9th', 'rootless, as on a gig'], QV_WIN = 20;
 const qvState = () => { const E = EARS(); return E.qv = E.qv || { lvl: 0, win: [] }; };
 function qvPick() {   // the level to voice one chord at: the newest level most often, the easier ones mixed in
   const set = S.settings.quizVoicing; if (set != null && set !== 'auto') return +set;
@@ -2727,7 +2727,7 @@ function qvRecord(ok) {
   if (S.settings.quizVoicing != null && S.settings.quizVoicing !== 'auto') return;
   const q = qvState(); q.win = [...q.win, ok ? 1 : 0].slice(-QV_WIN); if (q.win.length < QV_WIN) return;
   const pct = q.win.reduce((a, b) => a + b, 0) / QV_WIN;
-  if (pct >= 0.85 && q.lvl < 3) { q.lvl++; q.win = []; toast('Quiz chords: now adding ' + QV_NAMES[q.lvl] + ' voicings (' + QV_INFO[q.lvl] + ')'); }
+  if (pct >= 0.85 && q.lvl < QV_NAMES.length - 1) { q.lvl++; q.win = []; toast('Quiz chords: now adding ' + QV_NAMES[q.lvl] + ' voicings (' + QV_INFO[q.lvl] + ')'); }
   else if (pct < 0.5 && q.lvl > 0) { q.lvl--; q.win = []; toast('Quiz chords: back to ' + QV_NAMES[q.lvl] + ' voicings for a while'); }
 }
 function quizVoicing(c, lvl, center) {
@@ -2735,7 +2735,10 @@ function quizVoicing(c, lvl, center) {
   if (lvl === 0) return placeVoicing(c.root, cv[2] === 7 ? [0, cv[1], cv[3]] : cv, center, 55, 79, true);   // shell; keep an altered 5th (ø, °, +)
   if (lvl === 2) { const v = placeVoicing(c.root, cv, center + 6, 60, 81).v.slice().sort((a, b) => a - b);  // drop 2: close voicing, 2nd from top down an octave
     v[v.length - 2] -= 12; v.sort((a, b) => a - b); return { v, c: v.reduce((a, b) => a + b, 0) / v.length }; }
-  if (lvl === 3) return placeVoicing(c.root, voicing(c.q), center);
+  if (lvl === 3) {   // spread: over the bass root, 7th (6th) | 3rd 5th 9th an octave up (ø/°: root instead of the 9th)
+    const r = 40 + mod12(c.root - 4), top = /ø|°/.test(c.q) || cv[3] === 12 ? 24 : /#9/.test(c.q) ? 27 : /b9|alt/.test(c.q) ? 25 : 26;
+    const v = [r + cv[3], r + cv[1] + 12, r + cv[2] + 12, r + top]; return { v, c: v.reduce((a, b) => a + b, 0) / v.length }; }
+  if (lvl === 4) return placeVoicing(c.root, voicing(c.q), center);
   return placeVoicing(c.root, cv, center, 55, 79, true);
 }
 // Place a voicing near the previous one (smooth voice leading), kept between E3 and E5 (lo/hi: lowest/highest MIDI note).
