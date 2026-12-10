@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
  <channel>
   <title>Bird Flight (Phil Schaap)</title>
   <link>https://philschaapjazz.com/sections/bird-flight</link>
@@ -7,7 +7,17 @@
   <language>en-us</language>
   <lastBuildDate>Thu, 10 Dec 2026 01:28:29 +0000</lastBuildDate>
   <itunes:author>Phil Schaap</itunes:author>
-  <itunes:image href="https://philschaapjazz.com/banner.webp"/>
+  <atom:link href="https://tomrecht.github.io/woodshed/bird-flight.xml" rel="self" type="application/rss+xml"/>
+  <image>
+   <url>https://tomrecht.github.io/woodshed/bird-flight.png</url>
+   <title>Bird Flight (Phil Schaap)</title>
+   <link>https://philschaapjazz.com/sections/bird-flight</link>
+  </image>
+  <itunes:image href="https://tomrecht.github.io/woodshed/bird-flight.png"/>
+  <itunes:category text="Music"/>
+  <itunes:explicit>false</itunes:explicit>
+  <itunes:type>episodic</itunes:type>
+  <itunes:owner><itunes:name>Phil Schaap Jazz</itunes:name></itunes:owner>
   <item>
    <title>Bird Flight: "BeBop"</title>
    <description>Phil explores two recordings of the Dizzy Gillespie tune "BeBop" which named the artform.</description>
