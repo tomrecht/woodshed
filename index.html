@@ -3007,9 +3007,12 @@ function leadBeam(abc) {
     return ' ' + out + ' ';
   }).join('')).join('\n');
 }
+// The melody follows the chart: drawn in the version's key, or the tune's home key (as set or guessed), whatever key
+// the pack wrote it in. Keys compared by their relative major, so a minor home key fits a major-written melody.
 function leadKey(t, vid) {
-  const own = transposeKeyName(t.lead.key, SOUND[t.lead.pitch || 'Bb'] - SOUND[instTr()]), vk = vKey(vid), main = vk && chartFor(t.id)?.mainKey;
-  return vk && main ? transposeKeyName(own, mod12(PCS[keyRoot(vk)] - PCS[keyRoot(main)])) : own;
+  const own = transposeKeyName(t.lead.key, SOUND[t.lead.pitch || 'Bb'] - SOUND[instTr()]), to = vKey(vid) || chartFor(t.id)?.mainKey;
+  const rel = k => PCS[keyRoot(k)] + (isMinorKey(k) ? 3 : 0);
+  return to ? transposeKeyName(own, mod12(rel(to) - rel(own))) : own;
 }
 const leadBlock = t => !t.lead ? '' : `<div class="card" style="background:var(--surface2);margin:10px 0;padding:10px"><div class="row"><b class="grow">Melody <small class="muted">(${PITCH_NAME[instTr()]} part, transcribed from the ${PITCH_NAME[t.lead.pitch || 'Bb']} sheet)</small></b></div>
   <div id="leadNot" class="phnotes" style="margin:6px 0"></div>
