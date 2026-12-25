@@ -1002,8 +1002,22 @@ let LIB = null, libPromise = null;
 const normT = s => String(s).toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]/g, '');
 function loadLibrary() {
   return libPromise || (libPromise = fetch('library.json').then(r => r.json()).then(d => {
-    LIB = d; LIB.byNorm = new Map(d.map(e => [normT(e.t), e])); linkCharts(); return d;
+    setLibrary(d); if (S.lib.tunes.some(chartMissing)) refreshLibrary().catch(() => {}); return LIB;
   }).catch(e => { libPromise = null; throw e; }));
+}
+function setLibrary(d) { LIB = d; LIB.byNorm = new Map(d.map(e => [normT(e.t), e])); linkCharts(); }
+// A tune linked to a chart this copy of library.json doesn't have: the copy is an old cached one (the service worker is
+// cache-first). Take it out of the caches and fetch a new one; put it back if that fails, so charts still work offline.
+const chartMissing = t => !!t.chart && !libEntry(t);
+let libFresh = null;
+function refreshLibrary() {
+  return libFresh || (libFresh = (async () => {
+    const url = new URL('library.json', location.href).href, old = [];
+    if (window.caches) for (const k of await caches.keys()) { if (!k.startsWith('woodshed-')) continue; const c = await caches.open(k), h = await c.match(url); if (h) { old.push([c, h]); await c.delete(url); } }
+    try { const res = await fetch(url, { cache: 'reload' }); if (!res.ok) throw new Error('library ' + res.status);
+      const copy = res.clone(), d = await res.json(); for (const [c] of old) await c.put(url, copy.clone()); setLibrary(d); }
+    catch (e) { for (const [c, h] of old) await c.put(url, h); throw e; }
+  })().catch(e => { libFresh = null; throw e; }));
 }
 function linkCharts() {
   let changed = false;
@@ -3735,7 +3749,9 @@ const A = {
   cpToggle: () => { if (CP.on) { chartStop(); return; } if (!CP.chart) return;
     const bpm = Math.max(40, Math.min(360, +($('#cpBpm')?.value) || 120)), loop = !!$('#cpLoop')?.checked;
     if (S.settings.cpLoop !== loop) { S.settings.cpLoop = loop; save(true); } chartPlay(CP.chart, bpm, loop); },
-  showChart: el => { loadLibrary().then(() => sheetTune(el.dataset.id, { chart: !/Hide/.test(el.textContent) })).catch(() => toast('Could not load charts – are you offline?')); },
+  showChart: el => { const vid = el.dataset.id, want = !/Hide/.test(el.textContent);
+    loadLibrary().then(() => want && chartMissing(tuneOf(vid)) ? refreshLibrary() : 0).then(() => { const ok = !want || !!chartFor(vid); sheetTune(vid, { chart: want && ok }); if (!ok) toast('This chart is not in the library'); })
+      .catch(() => toast('Could not load charts – are you offline?')); },
   addTuneKey: el => { const t = tuneOf(el.dataset.id); loadLibrary().catch(() => {}).finally(() => {
     const ch = chartFor(t.id), minor = ch ? isMinorKey(ch.mainKey) : false, keys = minor ? MINOR_KEYS : MAJOR_KEYS;
     formSheet('Learn ' + t.name + ' in another key', `<label class="f">Key</label><select name="k">${keys.filter(k => k !== ch?.mainKey && !(t.keys || []).includes(k)).map(k => `<option>${k}</option>`).join('')}</select>

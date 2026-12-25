@@ -59,6 +59,7 @@ The owner plays alto sax and often asks for changes from their phone. Keep repli
   learned, `pickFor('tune')` never suggests not-started tunes.
 - Tunes from the owner's "Standards in Bb" books: `STANDARDS_BB`, added by libRev 15.
   A tune added in a migration together with a new library chart must set `chart` itself (libRev 22): the first open after a deploy still gets the old cached `library.json`, and `linkCharts` would mark it chartless for good.
+  When a linked chart is missing from the loaded library, `refreshLibrary` fetches a new copy past the cache (old copy put back if that fails).
 - `licks/` lick images, `piano/` Salamander piano samples (CC BY 3.0), `drums/` VCSL drum samples (CC0).
 - `tools/ireal_decode.py`, `tools/add_chart.py` – decode iReal Pro forum share links and add a chart to `library.json`
   (converts concert → alto). Forum: https://forums.irealpro.com (XenForo; search with `/search/search?keywords=...`).
