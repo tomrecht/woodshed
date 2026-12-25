@@ -72,7 +72,7 @@ def parse_music(mu):
             continue
         if t == 'n': cur['c'].append('N.C.'); continue
         if re.match(r'[A-G]', t):
-            c = conv_chord(t.rstrip('sl*fQSUY'))
+            c = conv_chord(re.sub(r'(?<!su)[sl*fQSUY]+$', '', t))   # drop size/fermata marks but keep 'sus'
             if c: cur['c'].append(c)
     close('|')
     # drop leftover empty bars, renumber
