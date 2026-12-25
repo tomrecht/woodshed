@@ -2943,10 +2943,11 @@ function phraseShift(ph, k, lo, hi) {
 // Notes and chords of a parsed tune, in beats from the start, at written pitch as notated.
 function phraseEvents(tune) {
   const a = tune.setUpAudio({ chordsOff: true }), mel = (a.tracks[0] || []).filter(e => e.cmd === 'note'), byChar = new Map(mel.map(e => [e.startChar, e]));
-  const chords = []; let t = 0;
+  const chords = []; let t = 0, trip = 1;   // trip: abcjs puts the triplet multiplier on its first note only
   for (const l of tune.lines) for (const el of (l.staff && l.staff[0].voices[0]) || []) {
-    if (el.el_type !== 'note') continue; const ev = byChar.get(el.startChar); let start = t;
-    if (ev) { start = ev.start; t = ev.start + ev.duration; } else if (el.rest) t += el.duration * (el.tripletMultiplier || 1);
+    if (el.el_type !== 'note') continue; const ev = byChar.get(el.startChar), start = ev ? ev.start : t;
+    if (el.startTriplet) trip = el.tripletMultiplier || 1;
+    t = start + (el.duration || 0) * trip; if (el.endTriplet) trip = 1;   // written length: a tied-on note has no event of its own, and its chord starts where it is written
     if (el.chord) for (const c of el.chord) if (c.name) chords.push({ sym: c.name.replace(/♭/g, 'b').replace(/♯/g, '#'), t: start * 4 });
   }
   const end = Math.max(t, ...mel.map(e => e.start + e.duration)) * 4, bars = Math.ceil(end / 4 - 1e-6) || 1;
